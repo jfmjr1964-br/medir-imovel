@@ -1,6 +1,6 @@
 "use strict";
 /* ===================== estado ===================== */
-let DB=null, DL=null, DICT=null, imoveis=[], view={t:'home'}, saveTimers={}, entry='', confirmDel=null, micOn=false, loaded=false, linkForm=null, imTab='comodos', pdfEsc=null;
+let DB=null, DL=null, DICT=null, imoveis=[], view={t:'home'}, saveTimers={}, entry='', confirmDel=null, pecaEd=null, micOn=false, loaded=false, linkForm=null, imTab='comodos', pdfEsc=null;
 const TIPOS={parede:'Parede',porta:'Porta',janela:'Janela',passagem:'Passagem',armario:'Armário'};
 const ABERT=['porta','janela','passagem'];
 const COL={parede:'#1d2433',porta:'#d9822b',janela:'#2f80d1',passagem:'#1f7a4d',armario:'#8b7d63'};
@@ -278,12 +278,35 @@ function roomV(){
       <div class="grid2" style="margin-top:6px"><button class="turn" data-a="virar" data-v="E">↰ Virar à esquerda</button><button class="turn" data-a="virar" data-v="D">Virar à direita ↱</button></div>
       <div class="grid3" style="margin-top:6px"><button data-a="undo">Desfazer</button>${DICT?`<button class="mic ${micOn?'on':''}" data-a="mic">${micOn?'■ Parar':'🎤 Falar'}</button>`:'<span></span>'}<button class="pri" data-a="fechar" ${c.paredes.length<3?'disabled':''}>Fechar cômodo</button></div></div>`;
     if(DICT) h+=`<p class="help">Falando: "parede 1,90", "porta 92", "janela 1,45", "passagem 80", "virar à esquerda", "desfazer", "fechar".</p>`}
-  if(hasAny){h+=`<h2>Paredes</h2><div class="walls">`+c.paredes.map((w,i)=>w.pecas.length||!c.fechado?`<div><b>${i+1}</b><span style="flex:1">${w.pecas.map(p=>`<span class="chip t-${p.tipo}">${p.tipo==='parede'?'':TIPOS[p.tipo]+' '}${fm(p.cm)}</span>`).join(' + ')||'<span class="mut">…</span>'}${w.pecas.length>1?` <span class="mut">= ${fm(w.pecas.reduce((s,p)=>s+p.cm,0))}</span>`:''}</span><span class="mut">${w.virada==='E'?'↰ esq.':w.virada==='D'?'dir. ↱':''}</span></div>`:'').join('')+`</div>`}
+  if(hasAny){h+=`<h2>Paredes</h2><div class="walls">`+c.paredes.map((w,i)=>w.pecas.length||!c.fechado?`<div><b>${i+1}</b><span style="flex:1">${w.pecas.map((p,j)=>`<span class="chip t-${p.tipo}${pecaEd&&pecaEd.w===i&&pecaEd.p===j?' sel':''}" data-a="pecaEd" data-w="${i}" data-p="${j}">${p.tipo==='parede'?'':TIPOS[p.tipo]+' '}${fm(p.cm)}</span>`).join(' + ')||'<span class="mut">…</span>'}${w.pecas.length>1?` <span class="mut">= ${fm(w.pecas.reduce((s,p)=>s+p.cm,0))}</span>`:''}</span><span class="mut">${w.virada==='E'?'↰ esq.':w.virada==='D'?'dir. ↱':''}</span></div>`:'').join('')+`</div>`+pecaEdV(c)+(pecaEd?'':`<p class="help">Toque numa medida da lista para corrigir, trocar o tipo, apagar ou inserir outra antes ou depois dela.</p>`)}
   if(hasAny) h+=portasV(c);
   h+= confirmDel==='room'?`<div class="card confirm"><p>Apagar o cômodo <b>${esc(c.nome)}</b>?</p><div class="row"><button data-a="cancelDel">Não</button><button class="danger" data-a="delRoom">Apagar</button></div></div>`:`<p><button class="ghost" style="color:var(--bad)" data-a="askDelRoom">Apagar este cômodo</button></p>`;
   return h;
 }
 
+/* ===================== corrigir uma medida ===================== */
+function pecaEdV(c){
+  if(!pecaEd) return ''; const w=c.paredes[pecaEd.w]; const pc=w&&w.pecas[pecaEd.p]; if(!pc){pecaEd=null;return ''}
+  const t=pecaEd.tipo||pc.tipo;
+  return `<div class="card pecaed"><b>Parede ${pecaEd.w+1}, medida ${pecaEd.p+1} de ${w.pecas.length}</b>
+    <label>Medida</label><input id="pecaV" class="big" inputmode="decimal" value="${esc(pecaEd.v!==undefined?pecaEd.v:fm(pc.cm))}" autocomplete="off">
+    <div class="mut" style="font-size:13px;margin:2px 0 6px">Com vírgula = metros · sem vírgula = centímetros</div>
+    <label>Tipo</label><div class="grid5">${Object.keys(TIPOS).map(k=>`<button class="t-${k}${k===t?' on':''}" data-a="pecaTipo" data-t="${k}">${TIPOS[k]}</button>`).join('')}</div>
+    <div class="grid2" style="margin-top:8px"><button class="pri" data-a="pecaSalvar">Salvar</button><button data-a="pecaCancelar">Cancelar</button></div>
+    <div class="grid2" style="margin-top:6px"><button data-a="pecaIns" data-v="antes">+ Inserir antes</button><button data-a="pecaIns" data-v="depois">+ Inserir depois</button></div>
+    ${w.virada?`<label>No fim desta parede, vira para</label><div class="grid2"><button class="turn${w.virada==='E'?' on':''}" data-a="pecaVira" data-v="E">↰ Esquerda</button><button class="turn${w.virada==='D'?' on':''}" data-a="pecaVira" data-v="D">Direita ↱</button></div>`:''}
+    <button class="ghost" style="color:var(--bad);margin-top:6px" data-a="pecaDel">Apagar esta medida</button>
+    <p class="help">Para inserir, digite a medida e escolha o tipo acima; ela entra antes ou depois desta.</p></div>`;
+}
+/* acerta as ligações entre cômodos quando uma medida entra ou sai do meio da parede */
+function ajustaLigacoes(im,cid,wi,desde,delta,apagada){
+  const rem=[];
+  (im.ligacoes||[]).forEach(l=>{['a','b'].forEach(k=>{if(l[k]!==cid)return;const kk=k+'i';const [w,pi]=String(l[kk]).split('-').map(Number);if(w!==wi)return;
+    if(apagada!==undefined&&pi===apagada){rem.push(l.id);return}
+    if(pi>=desde)l[kk]=w+'-'+(pi+delta)})});
+  if(rem.length){im.ligacoes=im.ligacoes.filter(l=>!rem.includes(l.id));toast('A ligação que usava esta medida foi removida. Ligue os cômodos de novo se precisar.')}
+}
+function pecaLer(){const i=$('#pecaV');if(i&&pecaEd)pecaEd.v=i.value}
 /* ===================== medição ===================== */
 function parseMed(s){s=String(s||'').trim().replace(/\s/g,'');if(!s)return null;
   if(/^\d+[,.]\d*$/.test(s)){const v=Math.round(parseFloat(s.replace(',','.'))*100);return v>0?v:null}
@@ -496,10 +519,22 @@ function act(a,b){const im=cur();
     case 'home':view={t:'home'};confirmDel=null;pdfEsc=null;break;
     case 'tab':imTab=b.dataset.k;break;
     case 'novoRoom':{const n=$('#novoRoom').value.trim();if(!n){toast('Digite o nome do cômodo.');return}const c={id:uid(),nome:n,paredes:[{pecas:[],virada:null}],fechado:false};im.comodos.push(c);save(im);view={t:'room',im:im.id,room:c.id};entry='';break}
-    case 'abrirRoom':view={t:'room',im:im.id,room:b.dataset.id};entry='';confirmDel=null;break;
-    case 'voltarIm':if(micOn)toggleMic();view={t:'im',im:im.id};confirmDel=null;break;
+    case 'abrirRoom':view={t:'room',im:im.id,room:b.dataset.id};entry='';confirmDel=null;pecaEd=null;break;
+    case 'voltarIm':pecaEd=null;if(micOn)toggleMic();view={t:'im',im:im.id};confirmDel=null;break;
     case 'add':addPeca(b.dataset.t,parseMed(entry));return;
     case 'virar':virar(b.dataset.v);return; case 'undo':undo();return; case 'fechar':fechar();return; case 'mic':toggleMic();return;
+    case 'pecaEd':{const w=+b.dataset.w,pp=+b.dataset.p;pecaEd=(pecaEd&&pecaEd.w===w&&pecaEd.p===pp)?null:{w,p:pp};render();setTimeout(()=>{const i=$('#pecaV');if(i){i.scrollIntoView({block:'center'});i.focus();i.select()}},50);return}
+    case 'pecaCancelar':pecaEd=null;break;
+    case 'pecaVira':{pecaLer();const c=room();c.paredes[pecaEd.w].virada=b.dataset.v;save(im);toast('Virada corrigida.');break}
+    case 'pecaTipo':pecaLer();if(pecaEd)pecaEd.tipo=b.dataset.t;break;
+    case 'pecaSalvar':{pecaLer();const c=room();const pc=c.paredes[pecaEd.w].pecas[pecaEd.p];const cm=parseMed(pecaEd.v);if(!cm){toast('Digite a medida.');return}
+      const antes=fm(pc.cm);pc.cm=cm;if(pecaEd.tipo)pc.tipo=pecaEd.tipo;save(im);toast('Corrigido: '+antes+' → '+fm(cm)+' m');pecaEd=null;break}
+    case 'pecaIns':{pecaLer();const c=room();const w=c.paredes[pecaEd.w];const cm=parseMed(pecaEd.v);if(!cm){toast('Digite a medida da nova peça.');return}
+      const pos=b.dataset.v==='antes'?pecaEd.p:pecaEd.p+1;ajustaLigacoes(im,c.id,pecaEd.w,pos,1);
+      w.pecas.splice(pos,0,{tipo:pecaEd.tipo||'parede',cm});save(im);toast('Medida inserida.');pecaEd=null;break}
+    case 'pecaDel':{const c=room();const w=c.paredes[pecaEd.w];
+      if(w.pecas.length===1){toast('Esta parede só tem esta medida. Corrija o valor em vez de apagar.');return}
+      ajustaLigacoes(im,c.id,pecaEd.w,pecaEd.p+1,-1,pecaEd.p);w.pecas.splice(pecaEd.p,1);save(im);toast('Medida apagada.');pecaEd=null;break}
     case 'reabrir':{const c=room();c.fechado=false;save(im);break}
     case 'addLink':{const A=$('#lA').value,B=$('#lB').value,ai=$('#lAi').value,bi=$('#lBi').value,esp=parseFloat(($('#lE').value||'15').replace(',','.'))||15;
       if(A===B){toast('Escolha dois cômodos diferentes.');return}if(!ai||!bi){toast('Escolha a abertura nos dois cômodos.');return}
